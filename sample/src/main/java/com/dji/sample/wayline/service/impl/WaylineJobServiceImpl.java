@@ -120,8 +120,8 @@ public class WaylineJobServiceImpl implements IWaylineJobService {
                 .outOfControlAction(param.getOutOfControlAction().getAction())
                 .rthAltitude(param.getRthAltitude())
                 .mediaCount(0)
-                // modify by Qfei, 2023-10-10 18:56:22, 新建的任务，将jobId作为groupId.
                 .exitWaylineWhenRcLost(param.getExitWaylineWhenRcLost())
+                // modify by Qfei, 2023-10-10 18:56:22, 新建的任务，将jobId作为groupId.
                 .groupId(jobId)
                 .continuable(Objects.nonNull(param.getContinuable()) ? param.getContinuable() : Boolean.FALSE)
                 .build();

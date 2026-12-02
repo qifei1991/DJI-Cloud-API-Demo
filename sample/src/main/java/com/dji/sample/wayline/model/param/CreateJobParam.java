@@ -48,7 +48,6 @@ public class CreateJobParam {
 
     private List<List<Long>> taskPeriods;
 
-    @Deprecated
     @NotNull
     @Range(max = 2)
     private Integer exitWaylineWhenRcLost;
