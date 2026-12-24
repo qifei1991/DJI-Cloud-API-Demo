@@ -1,6 +1,7 @@
 package com.dji.sample.manage.model.dto;
 
 import com.dji.sdk.cloudapi.device.RainfallEnum;
+import com.dji.sdk.cloudapi.device.SwitchActionEnum;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
@@ -42,6 +43,21 @@ public class DockSetDTO {
      * 返航预留电量
      */
     private Integer remainingPowerForReturnHome;
+
+    /**
+     * 飞机限高，单位 m
+     */
+    private Integer heightLimit;
+
+    /**
+     * 飞机限远，单位 m
+     */
+    private Integer distanceLimit;
+
+    /**
+     * 飞机限远状态开关，枚举 {@link SwitchActionEnum}
+     */
+    private SwitchActionEnum distanceLimitState;
 
     private Long createTime;
 

@@ -6,29 +6,38 @@ import com.dji.sample.cloudapi.client.DeviceClient;
 import com.dji.sample.component.websocket.model.BizCodeEnum;
 import com.dji.sample.manage.model.dto.DeviceDTO;
 import com.dji.sample.manage.model.dto.DevicePayloadReceiver;
+import com.dji.sample.manage.model.dto.DockSetDTO;
 import com.dji.sample.manage.model.enums.DeviceFirmwareStatusEnum;
 import com.dji.sample.manage.model.param.DeviceQueryParam;
 import com.dji.sample.manage.service.IDeviceDictionaryService;
 import com.dji.sample.manage.service.IDevicePayloadService;
 import com.dji.sample.manage.service.IDeviceRedisService;
 import com.dji.sample.manage.service.IDeviceService;
+import com.dji.sample.manage.service.IDockSetService;
 import com.dji.sdk.cloudapi.device.*;
 import com.dji.sdk.cloudapi.device.api.AbstractDeviceService;
+import com.dji.sdk.cloudapi.property.DistanceLimitStatusData;
+import com.dji.sdk.cloudapi.property.DistanceLimitStatusSet;
 import com.dji.sdk.cloudapi.property.DockDroneCommanderFlightHeight;
 import com.dji.sdk.cloudapi.property.DockDroneCommanderModeLostAction;
 import com.dji.sdk.cloudapi.property.DockDroneRthMode;
+import com.dji.sdk.cloudapi.property.HeightLimitSet;
+import com.dji.sdk.cloudapi.property.PropertySetEnum;
+import com.dji.sdk.cloudapi.property.api.AbstractPropertyService;
 import com.dji.sdk.cloudapi.tsa.DeviceIconUrl;
 import com.dji.sdk.cloudapi.tsa.IconUrlEnum;
 import com.dji.sdk.common.SDKManager;
 import com.dji.sdk.config.version.GatewayManager;
 import com.dji.sdk.mqtt.MqttReply;
 import com.dji.sdk.mqtt.osd.TopicOsdRequest;
+import com.dji.sdk.mqtt.property.PropertySetReplyResultEnum;
 import com.dji.sdk.mqtt.state.TopicStateRequest;
 import com.dji.sdk.mqtt.state.TopicStateResponse;
 import com.dji.sdk.mqtt.status.TopicStatusRequest;
 import com.dji.sdk.mqtt.status.TopicStatusResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.messaging.MessageHeaders;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -37,6 +46,10 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.stream.Collectors;
 
 /**
@@ -63,6 +76,21 @@ public class SDKDeviceService extends AbstractDeviceService {
     @Autowired
     private DeviceClient deviceClient;
 
+    @Autowired
+    private IDockSetService dockSetService;
+
+    @Autowired
+    private AbstractPropertyService abstractPropertyService;
+
+    @Autowired
+    @Qualifier("asyncThreadPool")
+    private Executor asyncThreadPool;
+
+    /**
+     * 已上线但尚未按机场设置同步限高限远的飞行器
+     */
+    private final Set<String> pendingLimitSync = ConcurrentHashMap.newKeySet();
+
     @Override
     public TopicStatusResponse<MqttReply> updateTopoOnline(TopicStatusRequest<UpdateTopo> request, MessageHeaders headers) {
         UpdateTopo updateTopo = request.getData();
@@ -81,6 +109,7 @@ public class SDKDeviceService extends AbstractDeviceService {
         // 设备都在线的情况下更新设备上线状态和时间
         if (deviceOpt.isPresent() && gatewayOpt.isPresent()) {
             deviceOnlineAgain(deviceOpt.get().getWorkspaceId(), request.getFrom(), deviceSn);
+            pendingLimitSync.add(deviceSn);
             return new TopicStatusResponse<MqttReply>().setData(MqttReply.success());
         }
 
@@ -118,6 +147,7 @@ public class SDKDeviceService extends AbstractDeviceService {
         deviceService.subDeviceOnlineSubscribeTopic(gatewayManager);
         deviceService.pushDeviceOnlineTopo(gateway.getWorkspaceId(), gateway.getDeviceSn(), subDevice.getDeviceSn());
         log.info("Drone {} online.", subDevice.getDeviceSn());
+        pendingLimitSync.add(subDevice.getDeviceSn());
 
         // add by Qfei, report device online.
         try {
@@ -203,6 +233,8 @@ public class SDKDeviceService extends AbstractDeviceService {
         }
 
         DeviceDTO device = deviceOpt.get();
+        boolean firstOsdAfterOnline = deviceRedisService.getDeviceOsd(from, OsdDockDrone.class).isEmpty();
+        boolean waitLimitSync = pendingLimitSync.remove(from);
         device.setStatus(true);
         deviceRedisService.setDeviceOnline(device);
         deviceRedisService.setDeviceOsd(from, request.getData());
@@ -212,6 +244,62 @@ public class SDKDeviceService extends AbstractDeviceService {
 
         // Report drone osd status.
         this.deviceClient.reportDockDroneOsdInfo(request.getData(), device.getDeviceSn(), request.getGateway());
+
+        if (firstOsdAfterOnline || waitLimitSync) {
+            String dockSn = StringUtils.hasText(request.getGateway()) ? request.getGateway() : device.getParentSn();
+            syncDroneLimitSettings(device.getDeviceSn(), dockSn, device.getWorkspaceId(), request.getData());
+        }
+    }
+
+    /**
+     * 飞行器上线时按机场设置同步限高限远值，与飞行器 OSD 中的当前值不同时才下发设置
+     */
+    private void syncDroneLimitSettings(String droneSn, String dockSn, String workspaceId, OsdDockDrone osd) {
+        if (!StringUtils.hasText(dockSn) || !StringUtils.hasText(workspaceId)) {
+            return;
+        }
+        CompletableFuture.runAsync(() -> {
+            try {
+                DockSetDTO settings = dockSetService.getDockSettings(workspaceId, dockSn);
+                if (Objects.isNull(settings)) {
+                    return;
+                }
+                GatewayManager gateway = SDKManager.getDeviceSDK(dockSn);
+                Integer heightLimit = settings.getHeightLimit();
+                if (Objects.nonNull(heightLimit) && !heightLimit.equals(osd.getHeightLimit())) {
+                    PropertySetReplyResultEnum result = abstractPropertyService.propertySet(gateway,
+                            PropertySetEnum.HEIGHT_LIMIT, new HeightLimitSet().setHeightLimit(heightLimit));
+                    log.info("- [设备上线]设置飞行器限高, droneSn: {}, dockSn: {}, value: {}, result: {}",
+                            droneSn, dockSn, heightLimit, result);
+                }
+                Integer distanceLimit = settings.getDistanceLimit();
+                SwitchActionEnum distanceLimitState = settings.getDistanceLimitState();
+                DockDistanceLimitStatus osdDistanceLimitStatus = osd.getDistanceLimitStatus();
+                Integer osdDistanceLimit = Objects.nonNull(osdDistanceLimitStatus)
+                        ? osdDistanceLimitStatus.getDistanceLimit() : null;
+                SwitchActionEnum osdDistanceLimitState = Objects.nonNull(osdDistanceLimitStatus)
+                        ? osdDistanceLimitStatus.getState() : null;
+                boolean needDistanceLimit = Objects.nonNull(distanceLimit) && !distanceLimit.equals(osdDistanceLimit);
+                boolean needDistanceLimitState = Objects.nonNull(distanceLimitState)
+                        && distanceLimitState != osdDistanceLimitState;
+                if (needDistanceLimit || needDistanceLimitState) {
+                    DistanceLimitStatusData data = new DistanceLimitStatusData();
+                    if (needDistanceLimit) {
+                        data.setDistanceLimit(distanceLimit);
+                    }
+                    if (needDistanceLimitState) {
+                        data.setState(distanceLimitState);
+                    }
+                    PropertySetReplyResultEnum result = abstractPropertyService.propertySet(gateway,
+                            PropertySetEnum.DISTANCE_LIMIT_STATUS, new DistanceLimitStatusSet().setDistanceLimitStatus(data));
+                    log.info("- [设备上线]设置飞行器限远, droneSn: {}, dockSn: {}, distanceLimit: {}, state: {}, result: {}",
+                            droneSn, dockSn, needDistanceLimit ? distanceLimit : null,
+                            needDistanceLimitState ? distanceLimitState : null, result);
+                }
+            } catch (Exception e) {
+                log.error("- [设备上线]同步飞行器限高限远失败, droneSn: {}, dockSn: {}", droneSn, dockSn, e);
+            }
+        }, asyncThreadPool);
     }
 
     @Override

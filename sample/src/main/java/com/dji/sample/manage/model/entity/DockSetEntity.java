@@ -40,6 +40,15 @@ public class DockSetEntity implements Serializable {
     @TableField(value = "remaining_power_for_return_home")
     private Integer remainingPowerForReturnHome;
 
+    @TableField(value = "height_limit")
+    private Integer heightLimit;
+
+    @TableField(value = "distance_limit")
+    private Integer distanceLimit;
+
+    @TableField(value = "distance_limit_state")
+    private Integer distanceLimitState;
+
     @TableField(value = "create_time", fill = FieldFill.INSERT)
     private Long createTime;
 

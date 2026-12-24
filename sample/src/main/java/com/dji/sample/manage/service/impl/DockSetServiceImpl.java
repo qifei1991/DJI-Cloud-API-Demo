@@ -6,6 +6,7 @@ import com.dji.sample.manage.model.dto.DockSetDTO;
 import com.dji.sample.manage.model.entity.DockSetEntity;
 import com.dji.sample.manage.service.IDockSetService;
 import com.dji.sdk.cloudapi.device.RainfallEnum;
+import com.dji.sdk.cloudapi.device.SwitchActionEnum;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -53,6 +54,10 @@ public class DockSetServiceImpl implements IDockSetService {
                     .setRainfall(dto.getRainfall().getRain())
                     .setDroneLostReportPhone(dto.getDroneLostReportPhone())
                     .setRemainingPowerForReturnHome(dto.getRemainingPowerForReturnHome())
+                    .setHeightLimit(dto.getHeightLimit())
+                    .setDistanceLimit(dto.getDistanceLimit())
+                    .setDistanceLimitState(Objects.isNull(dto.getDistanceLimitState())
+                            ? null : dto.getDistanceLimitState().getAction())
                     .setCreateTime(System.currentTimeMillis())
                     .setCreateUsername(dto.getCreateUsername()));
         } else {
@@ -61,6 +66,10 @@ public class DockSetServiceImpl implements IDockSetService {
                     .setRainfall(dto.getRainfall().getRain())
                     .setDroneLostReportPhone(dto.getDroneLostReportPhone())
                     .setRemainingPowerForReturnHome(dto.getRemainingPowerForReturnHome())
+                    .setHeightLimit(dto.getHeightLimit())
+                    .setDistanceLimit(dto.getDistanceLimit())
+                    .setDistanceLimitState(Objects.isNull(dto.getDistanceLimitState())
+                            ? null : dto.getDistanceLimitState().getAction())
                     .setUpdateTime(System.currentTimeMillis())
                     .setUpdateUsername(dto.getUpdateUsername()));
         }
@@ -83,6 +92,10 @@ public class DockSetServiceImpl implements IDockSetService {
                 .setRainfall(Objects.isNull(entity.getRainfall()) ? null : RainfallEnum.find(entity.getRainfall()))
                 .setDroneLostReportPhone(entity.getDroneLostReportPhone())
                 .setRemainingPowerForReturnHome(entity.getRemainingPowerForReturnHome())
+                .setHeightLimit(entity.getHeightLimit())
+                .setDistanceLimit(entity.getDistanceLimit())
+                .setDistanceLimitState(Objects.isNull(entity.getDistanceLimitState())
+                        ? null : SwitchActionEnum.find(entity.getDistanceLimitState()))
                 .setCreateTime(entity.getCreateTime())
                 .setUpdateTime(entity.getUpdateTime())
                 .setCreateUsername(entity.getCreateUsername())
