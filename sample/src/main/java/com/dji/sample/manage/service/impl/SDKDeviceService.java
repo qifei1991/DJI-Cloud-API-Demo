@@ -824,6 +824,12 @@ public class SDKDeviceService extends AbstractDeviceService {
         return new TopicStateResponse<MqttReply>().setData(MqttReply.success());
     }
 
+    public TopicStateResponse<MqttReply> wirelessLinkTopoAll(TopicStateRequest<WirelessLinkTopoAll> request, MessageHeaders headers) {
+        log.error("*************** wirelessLinkTopoAll not implemented! ***************");
+        log.info("WirelessLinkTopoAll: from: {}, data: {}", request.getFrom(), request.getData());
+        return new TopicStateResponse<MqttReply>().setData(MqttReply.success());
+    }
+
     @Override
     public TopicStateResponse<MqttReply> dockAirTransferEnable(TopicStateRequest<AirTransferEnable> request, MessageHeaders headers) {
         log.error("*************** dockAirTransferEnable not implemented! ***************");
@@ -846,6 +852,18 @@ public class SDKDeviceService extends AbstractDeviceService {
     public TopicStateResponse<MqttReply> dockIsBeidouVersion(TopicStateRequest<BeidouVersion> request, MessageHeaders headers) {
         log.error("*************** dockIsBeidouVersion not implemented! ***************");
         log.info("DockIsBeidouVersion: from: {}, data: {}", request.getFrom(), request.getData());
+        return new TopicStateResponse<MqttReply>().setData(MqttReply.success());
+    }
+
+    @Override
+    public TopicStateResponse<MqttReply> dockUomRealNameState(TopicStateRequest<UomRealNameState> request, MessageHeaders headers) {
+        log.info("DockUomRealNameState: from: {}, data: {}", request.getFrom(), request.getData());
+        return new TopicStateResponse<MqttReply>().setData(MqttReply.success());
+    }
+
+    @Override
+    public TopicStateResponse<MqttReply> dockUomRealNameTag(TopicStateRequest<UomRealNameTag> request, MessageHeaders headers) {
+        log.info("DockUomRealNameTag: from: {}, data: {}", request.getFrom(), request.getData());
         return new TopicStateResponse<MqttReply>().setData(MqttReply.success());
     }
 }

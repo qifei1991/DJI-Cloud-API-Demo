@@ -91,6 +91,10 @@ public enum DockStateDataKeyEnum {
     REMAINING_POWER_FOR_RETURN_HOME(Set.of("remaining_power_for_return_home"), RemainingPowerForReturnHome.class),
 
     IS_BEIDOU_VERSION(Set.of("is_beidou_version"), BeidouVersion.class),
+
+    WIRELESS_LINK_TOPO_ALL(Set.of("wireless_link_topo_all"), WirelessLinkTopoAll.class),
+
+    UOM_REAL_NAME_TAG(Set.of("uom_real_name_tag"), UomRealNameTag.class),
     ;
 
     private final Set<String> keys;

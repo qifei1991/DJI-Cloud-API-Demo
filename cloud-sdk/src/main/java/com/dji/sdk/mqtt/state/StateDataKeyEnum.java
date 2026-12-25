@@ -70,6 +70,10 @@ public enum StateDataKeyEnum {
 
     IS_BEIDOU_VERSION(ChannelName.INBOUND_STATE_DOCK_IS_BEIDOU_VERSION, BeidouVersion.class),
 
+    UOM_REAL_NAME_STATE(ChannelName.INBOUND_STATE_DOCK_UOM_REAL_NAME_STATE, UomRealNameState.class),
+
+    UOM_REAL_NAME_TAG(ChannelName.INBOUND_STATE_DOCK_UOM_REAL_NAME_TAG, UomRealNameTag.class),
+
     UNKNOWN(ChannelName.DEFAULT, Object.class);
 
     private final String channelName;

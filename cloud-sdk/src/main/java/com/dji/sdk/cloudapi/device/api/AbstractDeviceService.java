@@ -271,10 +271,16 @@ public class AbstractDeviceService {
         throw new UnsupportedOperationException("dockSilentMode not implemented");
     }
 
-    @CloudSDKVersion(since = CloudSDKVersionEnum.V1_0_1, include = { GatewayTypeEnum.DOCK2, GatewayTypeEnum.DOCK3})
+    @CloudSDKVersion(since = CloudSDKVersionEnum.V1_0_1, include = { GatewayTypeEnum.DOCK2, GatewayTypeEnum.DOCK3, GatewayTypeEnum.O4_GROUND_STATION})
     @ServiceActivator(inputChannel = ChannelName.INBOUND_STATE_DOCK_AND_DRONE_WIRELESS_LINK_TOPO, outputChannel = ChannelName.OUTBOUND_STATE)
     public TopicStateResponse<MqttReply> wirelessLinkTopo(TopicStateRequest<WirelessLinkTopoInfo> request, MessageHeaders headers) {
         throw new UnsupportedOperationException("wirelessLinkTopo not implemented");
+    }
+
+    @CloudSDKVersion(since = CloudSDKVersionEnum.V1_20_0, include = { GatewayTypeEnum.DOCK2, GatewayTypeEnum.DOCK3, GatewayTypeEnum.O4_GROUND_STATION})
+    @ServiceActivator(inputChannel = ChannelName.INBOUND_STATE_DOCK_AND_DRONE_WIRELESS_LINK_TOPO_ALL, outputChannel = ChannelName.OUTBOUND_STATE)
+    public TopicStateResponse<MqttReply> wirelessLinkTopoAll(TopicStateRequest<WirelessLinkTopoAll> request, MessageHeaders headers) {
+        throw new UnsupportedOperationException("wirelessLinkTopoAll not implemented");
     }
 
     @CloudSDKVersion(since = CloudSDKVersionEnum.V1_0_3)
@@ -293,5 +299,17 @@ public class AbstractDeviceService {
     @ServiceActivator(inputChannel = ChannelName.INBOUND_STATE_DOCK_IS_BEIDOU_VERSION, outputChannel = ChannelName.OUTBOUND_STATE)
     public TopicStateResponse<MqttReply> dockIsBeidouVersion(TopicStateRequest<BeidouVersion> request, MessageHeaders headers) {
         throw new UnsupportedOperationException("dockIsBeidouVersion not implemented");
+    }
+
+    @CloudSDKVersion(since = CloudSDKVersionEnum.V1_0_3)
+    @ServiceActivator(inputChannel = ChannelName.INBOUND_STATE_DOCK_UOM_REAL_NAME_STATE, outputChannel = ChannelName.OUTBOUND_STATE)
+    public TopicStateResponse<MqttReply> dockUomRealNameState(TopicStateRequest<UomRealNameState> request, MessageHeaders headers) {
+        throw new UnsupportedOperationException("dockUomRealNameState not implemented");
+    }
+
+    @CloudSDKVersion(since = CloudSDKVersionEnum.V1_0_3)
+    @ServiceActivator(inputChannel = ChannelName.INBOUND_STATE_DOCK_UOM_REAL_NAME_TAG, outputChannel = ChannelName.OUTBOUND_STATE)
+    public TopicStateResponse<MqttReply> dockUomRealNameTag(TopicStateRequest<UomRealNameTag> request, MessageHeaders headers) {
+        throw new UnsupportedOperationException("dockUomRealNameTag not implemented");
     }
 }

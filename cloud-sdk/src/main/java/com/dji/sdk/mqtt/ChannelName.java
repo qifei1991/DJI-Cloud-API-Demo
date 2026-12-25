@@ -68,6 +68,8 @@ public class ChannelName {
 
     public static final String INBOUND_STATE_DOCK_AND_DRONE_WIRELESS_LINK_TOPO = "inboundStateDockAndDroneWirelessLinkTopo";
 
+    public static final String INBOUND_STATE_DOCK_AND_DRONE_WIRELESS_LINK_TOPO_ALL = "inboundStateDockAndDroneWirelessLinkTopoAll";
+
     public static final String INBOUND_STATE_DOCK_DRONE_PSDK_WIDGET_VALUES = "inboundStateDockDronePsdkWidgetValues";
 
     public static final String INBOUND_STATE_DOCK_AIR_TRANSFER_ENABLE = "inboundStateDockAirTransferEnable";
@@ -75,6 +77,10 @@ public class ChannelName {
     public static final String INBOUND_STATE_DOCK_RTCM_INFO = "inboundStateDockRtcmInfo";
 
     public static final String INBOUND_STATE_DOCK_IS_BEIDOU_VERSION = "inboundStateDockIsBeidouVersion";
+
+    public static final String INBOUND_STATE_DOCK_UOM_REAL_NAME_STATE = "inboundStateDockUomRealNameState";
+
+    public static final String INBOUND_STATE_DOCK_UOM_REAL_NAME_TAG = "inboundStateDockUomRealNameTag";
 
 
     public static final String OUTBOUND_STATE = "outboundState";
