@@ -242,7 +242,7 @@ public class DeviceClient extends AbstractClient {
             Optional.ofNullable(osdDock.getNetworkState()).ifPresent(x ->
                     builder.networkType(x.getType()).networkRate(x.getRate()).networkQuality(x.getQuality()));
             Optional.ofNullable(osdDock.getDroneChargeState()).ifPresent(x ->
-                    builder.droneBatteryPercent(x.getCapacityPercent()).droneBatteryState(BooleanUtil.toInteger(x.getState())));
+                    builder.droneBatteryPercent(x.getCapacityPercent()).droneBatteryState(BooleanUtil.toInteger(BooleanUtil.isTrue(x.getState()))));
             Optional.ofNullable(osdDock.getDroneBatteryMaintenanceInfo()).ifPresent(x ->
                     builder.droneBatteryMaintenanceState(x.getMaintenanceState()).droneBatteryMaintenanceTimeLeft(x.getMaintenanceTimeLeft()));
             Optional.ofNullable(osdDock.getBackupBattery()).ifPresent(x ->
