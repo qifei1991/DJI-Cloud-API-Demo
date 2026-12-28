@@ -111,7 +111,7 @@ public class DeviceClient extends AbstractClient {
                 .verticalSpeed(data.getVerticalSpeed())
                 .elevation(data.getElevation())
                 .altitude(data.getHeight())
-                .battery(data.getBattery().getCapacityPercent())
+                .battery(Objects.isNull(data.getBattery()) ? null : data.getBattery().getCapacityPercent())
                 .aircraftDirection(data.getAttitudeHead())
                 .aircraftCourse(Optional.ofNullable(data.getAttitudeHead()).map(ApiUtil::course2direction).orElse(null))
                 .aircraftPitch(data.getAttitudePitch())
