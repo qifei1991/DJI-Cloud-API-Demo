@@ -556,9 +556,24 @@ public class SDKDeviceService extends AbstractDeviceService {
                 .type(gateway.getType())
                 .thingVersion(gateway.getThingVersion())
                 .domain(gateway.getDomain())
-                .controlSource(gateway.getSubDevices().isEmpty() ? null :
-                        ControlSourceEnum.find(gateway.getSubDevices().get(0).getIndex().getControlSource()))
+                .controlSource(getGatewayControlSource(gateway))
                 .build();
+    }
+
+    /**
+     * Get the control source of the gateway. If the index reported by the sub device is empty,
+     * the remote controller is treated as control source B and other gateways as A.
+     * @param gateway
+     * @return
+     */
+    private ControlSourceEnum getGatewayControlSource(UpdateTopo gateway) {
+        if (Objects.nonNull(gateway.getSubDevices()) && !gateway.getSubDevices().isEmpty()) {
+            ControlSourceEnum index = gateway.getSubDevices().get(0).getIndex();
+            if (Objects.nonNull(index) && ControlSourceEnum.UNKNOWN != index) {
+                return index;
+            }
+        }
+        return DeviceDomainEnum.REMOTER_CONTROL == gateway.getDomain() ? ControlSourceEnum.B : ControlSourceEnum.A;
     }
 
     /**
