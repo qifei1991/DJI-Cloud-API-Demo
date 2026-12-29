@@ -392,12 +392,12 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
             throw new RuntimeException("起飞机场或降落机场离线，无法下发任务。");
         }
         if (!prepareMultiDockFlightTask(waylineJob)) {
-            return HttpResultResponse.error("飞行任务下发准备失败。");
+            return HttpResultResponse.error("蛙跳任务下发准备失败。");
         }
         // Issue an immediate task execution command.
         if (TaskTypeEnum.IMMEDIATE == waylineJob.getTaskType()) {
             if (!executeFlightTask(waylineJob.getWorkspaceId(), waylineJob.getJobId())) {
-                return HttpResultResponse.error("飞行任务下发执行失败。");
+                return HttpResultResponse.error("蛙跳任务下发执行失败。");
             }
         }
         // Issue a timed task execution command.
@@ -524,7 +524,7 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
             flightTask.setBreakPoint(waylineJob.getBreakPoint());
         }
 
-        log.debug(":: Prepare task: {}", flightTask);
+        log.info("给起飞机场和降落机场下发蛙跳任务准备命令, FlighttaskPrepareRequest: {}", flightTask);
 
         CompletableFuture<TopicServicesResponse<ServicesReplyData>> takeDockReplyFeature = CompletableFuture.supplyAsync(() ->
                 abstractWaylineService.flighttaskPrepare(SDKManager.getDeviceSDK(waylineJob.getDockSn()), flightTask));
@@ -679,7 +679,7 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
         try {
             Integer resultCode = completableFuture.get(30, TimeUnit.SECONDS);
             if (resultCode != MqttReply.CODE_SUCCESS) {
-                log.info("Execute job ====> ErrorCode: {}", resultCode);
+                log.error("Execute job ====> ErrorCode: {}", resultCode);
                 waylineJobService.updateJob(WaylineJobDTO.builder()
                         .jobId(jobId)
                         .executeTime(LocalDateTime.now())
@@ -748,6 +748,9 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
                                         .setRtcmInfo(landRtcm)
                                         .setAlternateLandPoint(landDock.getAlternateLandPoint())
                         )));
+
+        log.info("给起飞机场和降落机场下发蛙跳任务执行命令 ====> JobId: {}", job.getJobId());
+
         CompletableFuture<TopicServicesResponse<ServicesReplyData>> takeDockReplyFuture = CompletableFuture.supplyAsync(() ->
                 abstractWaylineService.flighttaskExecute(SDKManager.getDeviceSDK(job.getDockSn()), flighttaskExecuteRequest));
         CompletableFuture<TopicServicesResponse<ServicesReplyData>> landDockReplyFuture = CompletableFuture.supplyAsync(() ->
