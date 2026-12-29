@@ -197,7 +197,9 @@ public interface IDeviceService {
 
     void updateFlightControl(DeviceDTO gateway, ControlSourceEnum controlSource);
 
-    Optional<CenterNode> getDroneWirelessLinkTopoCenterNode(String dockSn);
+    Optional<List<Integer>> getDroneWirelessLinkTopoSecretCode(String droneSn);
+
+    Optional<CenterNode> getDroneWirelessLinkTopoCenterNode(String droneSn);
 
     Optional<LeafNode> getDockWirelessLinkTopoLeafNode(String dockSn);
 

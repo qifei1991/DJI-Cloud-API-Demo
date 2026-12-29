@@ -41,6 +41,7 @@ import com.dji.sdk.cloudapi.media.UploadFlighttaskMediaPrioritize;
 import com.dji.sdk.cloudapi.media.api.AbstractMediaService;
 import com.dji.sdk.cloudapi.wayline.*;
 import com.dji.sdk.cloudapi.wayline.api.AbstractWaylineService;
+import com.dji.sdk.common.Common;
 import com.dji.sdk.common.HttpResultResponse;
 import com.dji.sdk.common.SDKManager;
 import com.dji.sdk.mqtt.MqttReply;
@@ -51,6 +52,7 @@ import com.dji.sdk.mqtt.requests.TopicRequestsRequest;
 import com.dji.sdk.mqtt.requests.TopicRequestsResponse;
 import com.dji.sdk.mqtt.services.ServicesReplyData;
 import com.dji.sdk.mqtt.services.TopicServicesResponse;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.http.HttpStatus;
 import org.jetbrains.annotations.NotNull;
@@ -655,11 +657,13 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
         OsdDock osdDock = osdDockOpt.get();
         OsdDock landDock = landDockOpt.get();
         // Check if the wireless link topo information exists
+        Optional<List<Integer>> secretCodeOpt = deviceService.getDroneWirelessLinkTopoSecretCode(droneSn);
         Optional<CenterNode> centerNodeOpt = deviceService.getDroneWirelessLinkTopoCenterNode(droneSn);
         Optional<LeafNode> dockLeafNodeOpt = deviceService.getDockWirelessLinkTopoLeafNode(dockSn);
         Optional<LeafNode> landDockLeafNodeOpt = deviceService.getDockWirelessLinkTopoLeafNode(landDockSn);
-        if (centerNodeOpt.isEmpty() || dockLeafNodeOpt.isEmpty() || landDockLeafNodeOpt.isEmpty()) {
-            log.error("获取机场和飞行器图传连接拓扑信息失败，无法执行蛙跳任务。");
+        if (secretCodeOpt.isEmpty() || centerNodeOpt.isEmpty() || dockLeafNodeOpt.isEmpty() || landDockLeafNodeOpt.isEmpty()) {
+            log.error("获取机场和飞行器图传连接拓扑信息失败，无法执行蛙跳任务。SecretCode: {}, CenterNode: {}, DockLeafNode: {}, LandDockLeafNode: {}",
+                    secretCodeOpt, centerNodeOpt, dockLeafNodeOpt, landDockLeafNodeOpt);
             return false;
         }
         // Check if the RTK information exists
@@ -673,8 +677,9 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
         // 处理机场设备 index 值
         handlerDockIndex(takeoffDockDevice, landingDockDevice);
 
-        CompletableFuture<Integer> completableFuture = getExecuteJobFuture(job, takeoffDockDevice, landingDockDevice, osdDock, landDock,
-                centerNodeOpt.get(), dockLeafNodeOpt.get(), landDockLeafNodeOpt.get(), dockRtcmOpt.get(), landRtcmOpt.get());
+        CompletableFuture<Integer> completableFuture = getExecuteJobFuture(job, takeoffDockDevice, landingDockDevice,
+                osdDock, landDock, secretCodeOpt.get(), centerNodeOpt.get(), dockLeafNodeOpt.get(), landDockLeafNodeOpt.get(),
+                dockRtcmOpt.get(), landRtcmOpt.get());
 
         try {
             Integer resultCode = completableFuture.get(30, TimeUnit.SECONDS);
@@ -714,12 +719,13 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
     }
 
     private @NotNull CompletableFuture<Integer> getExecuteJobFuture(WaylineJobDTO job,
-            DeviceDTO takeoffDockDTO, DeviceDTO landingDockDTO, OsdDock osdDock, OsdDock landDock,
+            DeviceDTO takeoffDockDTO, DeviceDTO landingDockDTO, OsdDock osdDock, OsdDock landDock, List<Integer> secretCodeList,
             CenterNode centerNode, LeafNode dockLeafNode, LeafNode landDockLeafNode, Rtcm dockRtcm, Rtcm landRtcm) {
         FlighttaskExecuteRequest flighttaskExecuteRequest = new FlighttaskExecuteRequest()
                 .setFlightId(job.getJobId())
                 .setMultiDockTask(new FlightTaskMultiDockTask()
                         .setWirelessLinkTopo(new WirelessLinkTopo()
+                                .setSecretCode(secretCodeList)
                                 .setCenterNode(centerNode)
                                 .setLeafNodes(List.of(
                                         dockLeafNode.setControlSourceIndex(1),
@@ -749,7 +755,11 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
                                         .setAlternateLandPoint(landDock.getAlternateLandPoint())
                         )));
 
-        log.info("给起飞机场和降落机场下发蛙跳任务执行命令 ====> JobId: {}", job.getJobId());
+        log.info("给起飞机场和降落机场下发蛙跳任务执行命令 ===> JobId: {}", job.getJobId());
+        try {
+            log.info("发蛙跳任务执行命令参数: {}", Common.getObjectMapper().writeValueAsString(flighttaskExecuteRequest));
+        } catch (JsonProcessingException e) {
+        }
 
         CompletableFuture<TopicServicesResponse<ServicesReplyData>> takeDockReplyFuture = CompletableFuture.supplyAsync(() ->
                 abstractWaylineService.flighttaskExecute(SDKManager.getDeviceSDK(job.getDockSn()), flighttaskExecuteRequest));

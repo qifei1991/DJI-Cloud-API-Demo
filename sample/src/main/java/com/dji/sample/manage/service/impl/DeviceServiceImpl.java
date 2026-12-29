@@ -831,6 +831,16 @@ public class DeviceServiceImpl implements IDeviceService {
     }
 
     @Override
+    public Optional<List<Integer>> getDroneWirelessLinkTopoSecretCode(String droneSn) {
+        return deviceRedisService.getDeviceWirelessLinkTopo(droneSn)
+                .map(WirelessLinkTopo::getSecretCode)
+                .or(() -> deviceRedisService.getDeviceOsd(droneSn, OsdDockDrone.class)
+                        .map(OsdDockDrone::getWirelessLinkTopo)
+                        .map(WirelessLinkTopo::getSecretCode)
+                );
+    }
+
+    @Override
     public Optional<CenterNode> getDroneWirelessLinkTopoCenterNode(String droneSn) {
         return deviceRedisService.getDeviceWirelessLinkTopo(droneSn)
                 .map(WirelessLinkTopo::getCenterNode)
