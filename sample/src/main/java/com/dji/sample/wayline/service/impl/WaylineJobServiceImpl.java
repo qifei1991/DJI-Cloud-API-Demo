@@ -363,7 +363,8 @@ public class WaylineJobServiceImpl implements IWaylineJobService {
                 .exitWaylineWhenRcLost(entity.getExitWaylineWhenRcLost())
                 .parentId(entity.getParentId())
                 .groupId(entity.getGroupId())
-                .continuable(entity.getContinuable());
+                .continuable(entity.getContinuable())
+                .landingDockSn(entity.getLandingDockSn());
 
         if (WaylineJobStatusEnum.IN_PROGRESS.getVal() == entity.getStatus()) {
             builder.progress(waylineRedisService.getRunningWaylineJob(entity.getDockSn())

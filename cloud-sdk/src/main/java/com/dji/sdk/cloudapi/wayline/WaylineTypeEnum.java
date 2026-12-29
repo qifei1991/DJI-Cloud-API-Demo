@@ -22,7 +22,9 @@ public enum WaylineTypeEnum {
 
     MAPPING_3D(2, "mapping3d"),
 
-    MAPPING_STRIP(3, "mappingStrip");
+    MAPPING_STRIP(3, "mappingStrip"),
+
+    TARGET_DETECTION(4, "targetdetection");
 
     private final int value;
 
