@@ -691,6 +691,9 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
             return false;
         }
 
+        // 处理机场设备 index 值
+        handlerDockIndex(takeoffDockDevice, landingDockDevice);
+
         try {
             Integer resultCode = executeMultiDockJob(job, takeoffDockDevice, landingDockDevice,
                     osdDock, landDock, secretCodeOpt.get(), centerNodeOpt.get(), dockLeafNodeOpt.get(), landDockLeafNodeOpt.get(),
@@ -746,8 +749,7 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
                                         landDockLeafNode.setControlSourceIndex(landingControlSourceIndex))))
                         .setDockInfos(List.of(
                                 new FlightTaskDockInfo()
-                                        // index 为本次蛙跳任务内的唯一标识，不影响设备全局 dockIndex
-                                        .setIndex(1)
+                                        .setIndex(takeoffDockDTO.getDockIndex())
                                         .setDockType(DockTypeEnum.TAKEOFF)
                                         .setSn(takeoffDockDTO.getDeviceSn())
                                         .setLatitude(osdDock.getLatitude())
@@ -758,7 +760,7 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
                                         .setRtcmInfo(dockRtcm)
                                         .setAlternateLandPoint(osdDock.getAlternateLandPoint()),
                                 new FlightTaskDockInfo()
-                                        .setIndex(2)
+                                        .setIndex(landingDockDTO.getDockIndex())
                                         .setDockType(DockTypeEnum.LANDING)
                                         .setSn(landingDockDTO.getDeviceSn())
                                         .setLatitude(landDock.getLatitude())
@@ -798,6 +800,23 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
             return landDockReply.getData().getResult().getCode();
         }
         return MqttReply.CODE_SUCCESS;
+    }
+
+    private void handlerDockIndex(DeviceDTO takeoffDockDevice, DeviceDTO landingDockDevice) {
+        Integer dockIndex = takeoffDockDevice.getDockIndex();
+        if (Objects.isNull(dockIndex)) {
+            dockIndex = deviceService.getWorkspaceDockMaxIndex(takeoffDockDevice.getWorkspaceId());
+            deviceService.updateDevice(DeviceDTO.builder().deviceSn(takeoffDockDevice.getDeviceSn()).dockIndex(dockIndex).build());
+            takeoffDockDevice.setDockIndex(dockIndex);
+            deviceRedisService.setDeviceOnline(takeoffDockDevice);
+        }
+        Integer landDockIndex = landingDockDevice.getDockIndex();
+        if (Objects.isNull(landDockIndex) || dockIndex.equals(landDockIndex)) {
+            landDockIndex = deviceService.getWorkspaceDockMaxIndex(landingDockDevice.getWorkspaceId());
+            deviceService.updateDevice(DeviceDTO.builder().deviceSn(landingDockDevice.getDeviceSn()).dockIndex(landDockIndex).build());
+            landingDockDevice.setDockIndex(landDockIndex);
+            deviceRedisService.setDeviceOnline(landingDockDevice);
+        }
     }
 
     /**
