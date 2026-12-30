@@ -677,12 +677,12 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
             return false;
         }
         // 起飞机场的控制源序号来源于机场设备属性上报，降落机场需要与起飞机场相反
-        /* Integer takeoffControlSourceIndex = dockLeafNodeOpt.get().getControlSourceIndex();
+        Integer takeoffControlSourceIndex = dockLeafNodeOpt.get().getControlSourceIndex();
         if (Objects.isNull(takeoffControlSourceIndex)
-                 *//* || (takeoffControlSourceIndex != 1 && takeoffControlSourceIndex != 2) *//* ) {
+                /* || (takeoffControlSourceIndex != 1 && takeoffControlSourceIndex != 2) */) {
             log.error("起飞机场控制源序号无效，无法执行蛙跳任务。DockLeafNode: {}", dockLeafNodeOpt.get());
             return false;
-        } */
+        }
         // Check if the RTK information exists
         Optional<Rtcm> dockRtcmOpt = deviceRedisService.getDeviceRtcm(dockSn).or(() -> osdDockOpt.map(OsdDock::getRtcmInfo));
         Optional<Rtcm> landRtcmOpt = deviceRedisService.getDeviceRtcm(landDockSn).or(() -> landDockOpt.map(OsdDock::getRtcmInfo));
@@ -733,8 +733,8 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
     private Integer executeMultiDockJob(WaylineJobDTO job,
             DeviceDTO takeoffDockDTO, DeviceDTO landingDockDTO, OsdDock osdDock, OsdDock landDock, List<Integer> secretCodeList,
             CenterNode centerNode, LeafNode dockLeafNode, LeafNode landDockLeafNode, Rtcm dockRtcm, Rtcm landRtcm) {
-        /* Integer takeoffControlSourceIndex = dockLeafNode.getControlSourceIndex();
-        Integer landingControlSourceIndex = takeoffControlSourceIndex == 1 ? 2 : 1; */
+        Integer takeoffControlSourceIndex = dockLeafNode.getControlSourceIndex();
+        Integer landingControlSourceIndex = takeoffControlSourceIndex == 1 ? 2 : 1;
         FlighttaskExecuteRequest flighttaskExecuteRequest = new FlighttaskExecuteRequest()
                 .setFlightId(job.getJobId())
                 .setMultiDockTask(new FlightTaskMultiDockTask()
@@ -742,8 +742,8 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
                                 .setSecretCode(secretCodeList)
                                 .setCenterNode(centerNode)
                                 .setLeafNodes(List.of(
-                                        dockLeafNode.setControlSourceIndex(1),
-                                        landDockLeafNode.setControlSourceIndex(2))))
+                                        dockLeafNode.setControlSourceIndex(takeoffControlSourceIndex),
+                                        landDockLeafNode.setControlSourceIndex(landingControlSourceIndex))))
                         .setDockInfos(List.of(
                                 new FlightTaskDockInfo()
                                         // index 为本次蛙跳任务内的唯一标识，不影响设备全局 dockIndex
