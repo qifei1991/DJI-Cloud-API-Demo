@@ -55,7 +55,6 @@ import com.dji.sdk.mqtt.services.TopicServicesResponse;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.http.HttpStatus;
-import org.jetbrains.annotations.NotNull;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.messaging.MessageHeaders;
@@ -70,7 +69,6 @@ import java.net.URL;
 import java.sql.SQLException;
 import java.time.*;
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -528,42 +526,51 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
 
         log.info("给起飞机场和降落机场下发蛙跳任务准备命令, FlighttaskPrepareRequest: {}", flightTask);
 
-        CompletableFuture<TopicServicesResponse<ServicesReplyData>> takeDockReplyFeature = CompletableFuture.supplyAsync(() ->
-                abstractWaylineService.flighttaskPrepare(SDKManager.getDeviceSDK(waylineJob.getDockSn()), flightTask));
-        CompletableFuture<TopicServicesResponse<ServicesReplyData>> landDockReplyFeature = CompletableFuture.supplyAsync(() ->
-                abstractWaylineService.flighttaskPrepare(SDKManager.getDeviceSDK(waylineJob.getLandingDockSn()), flightTask));
-        CompletableFuture<Integer> completableFuture = takeDockReplyFeature.thenCombineAsync(landDockReplyFeature,
-                (takeDockReply, landDockReply) -> {
-                    if (takeDockReply.getData().getResult().isSuccess() && landDockReply.getData().getResult().isSuccess()) {
-                        return 0;
-                    }
-                    if (!takeDockReply.getData().getResult().isSuccess()) {
-                        log.error("Prepare takeoff dock task ====> Error code: {}", takeDockReply.getData().getResult());
-                        return takeDockReply.getData().getResult().getCode();
-                    }
-                    if (!landDockReply.getData().getResult().isSuccess()) {
-                        log.error("Prepare landing dock task ====> Error code: {}", landDockReply.getData().getResult());
-                        return landDockReply.getData().getResult().getCode();
-                    }
-                    return 0;
-                });
+        // 先给起飞机场下发准备指令，成功后再给降落机场下发
+        boolean takeoffPrepared = false;
         try {
-            Integer resultCode = completableFuture.get();
+            TopicServicesResponse<ServicesReplyData> takeDockReply = abstractWaylineService.flighttaskPrepare(
+                    SDKManager.getDeviceSDK(waylineJob.getDockSn()), flightTask);
+            if (!takeDockReply.getData().getResult().isSuccess()) {
+                log.error("Prepare takeoff dock task ====> Error code: {}", takeDockReply.getData().getResult());
+                markMultiDockPrepareFailed(waylineJob, takeDockReply.getData().getResult().getCode());
+                return false;
+            }
+            takeoffPrepared = true;
 
-            if (resultCode != 0) {
-                log.error("Prepare task ====> Error code: {}", resultCode);
-                waylineJobService.updateJob(WaylineJobDTO.builder()
-                        .workspaceId(waylineJob.getWorkspaceId())
-                        .jobId(waylineJob.getJobId())
-                        .executeTime(LocalDateTime.now())
-                        .status(WaylineJobStatusEnum.FAILED.getVal())
-                        .completedTime(LocalDateTime.now())
-                        .code(resultCode).build());
+            TopicServicesResponse<ServicesReplyData> landDockReply = abstractWaylineService.flighttaskPrepare(
+                    SDKManager.getDeviceSDK(waylineJob.getLandingDockSn()), flightTask);
+            if (!landDockReply.getData().getResult().isSuccess()) {
+                log.error("Prepare landing dock task ====> Error code: {}", landDockReply.getData().getResult());
+                undoFlightTask(waylineJob.getDockSn(), waylineJob.getJobId());
+                markMultiDockPrepareFailed(waylineJob, landDockReply.getData().getResult().getCode());
                 return false;
             }
             return true;
         } catch (Exception e) {
+            if (takeoffPrepared) {
+                undoFlightTask(waylineJob.getDockSn(), waylineJob.getJobId());
+            }
             throw new RuntimeException("获取飞行任务准备结果异常。", e);
+        }
+    }
+
+    private void markMultiDockPrepareFailed(WaylineJobDTO waylineJob, int code) {
+        log.error("Prepare task ====> Error code: {}", code);
+        waylineJobService.updateJob(WaylineJobDTO.builder()
+                .workspaceId(waylineJob.getWorkspaceId())
+                .jobId(waylineJob.getJobId())
+                .executeTime(LocalDateTime.now())
+                .status(WaylineJobStatusEnum.FAILED.getVal())
+                .completedTime(LocalDateTime.now())
+                .code(code).build());
+    }
+
+    private void undoFlightTask(String dockSn, String jobId) {
+        TopicServicesResponse<ServicesReplyData> undoReply = abstractWaylineService.flighttaskUndo(
+                SDKManager.getDeviceSDK(dockSn), new FlighttaskUndoRequest().setFlightIds(Collections.singletonList(jobId)));
+        if (!undoReply.getData().getResult().isSuccess()) {
+            log.error("Undo prepared task ====> Error: {}, DockSn: {}, JobId: {}", undoReply.getData().getResult(), dockSn, jobId);
         }
     }
 
@@ -641,12 +648,6 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
         DeviceDTO takeoffDockDevice = deviceRedisService.getDeviceOnline(dockSn).get();
         DeviceDTO landingDockDevice = deviceRedisService.getDeviceOnline(landDockSn).get();
 
-        String droneSn = takeoffDockDevice.getChildDeviceSn();
-        // Check if the takeoff dock has no sub-device and landing dock has sub-device
-        if (!StringUtils.hasText(droneSn) || StringUtils.hasText(landingDockDevice.getChildDeviceSn())) {
-            log.error("起飞机场内没有飞行器或降落机场内有飞行器，无法执行蛙跳任务。");
-            return false;
-        }
         // Check if the takeoff and landing docks have OSD information
         Optional<OsdDock> osdDockOpt = deviceRedisService.getDeviceOsd(dockSn, OsdDock.class);
         Optional<OsdDock> landDockOpt = deviceRedisService.getDeviceOsd(landDockSn, OsdDock.class);
@@ -656,6 +657,15 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
         }
         OsdDock osdDock = osdDockOpt.get();
         OsdDock landDock = landDockOpt.get();
+
+        String droneSn = takeoffDockDevice.getChildDeviceSn();
+        // Check if the takeoff dock has aircraft in dock and landing dock has no aircraft
+        if (!StringUtils.hasText(droneSn) || !Boolean.TRUE.equals(osdDock.getDroneInDock())
+                || Boolean.TRUE.equals(landDock.getDroneInDock())) {
+            log.error("起飞机场内没有飞行器或降落机场内有飞行器，无法执行蛙跳任务。DockSn: {}, DroneSn: {}, TakeoffDroneInDock: {}, LandingDroneInDock: {}",
+                    dockSn, droneSn, osdDock.getDroneInDock(), landDock.getDroneInDock());
+            return false;
+        }
         // Check if the wireless link topo information exists
         Optional<List<Integer>> secretCodeOpt = deviceService.getDroneWirelessLinkTopoSecretCode(droneSn);
         Optional<CenterNode> centerNodeOpt = deviceService.getDroneWirelessLinkTopoCenterNode(droneSn);
@@ -666,6 +676,13 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
                     secretCodeOpt, centerNodeOpt, dockLeafNodeOpt, landDockLeafNodeOpt);
             return false;
         }
+        // 起飞机场的控制源序号来源于机场设备属性上报，降落机场需要与起飞机场相反
+        Integer takeoffControlSourceIndex = dockLeafNodeOpt.get().getControlSourceIndex();
+        if (Objects.isNull(takeoffControlSourceIndex)
+                || (takeoffControlSourceIndex != 1 && takeoffControlSourceIndex != 2)) {
+            log.error("起飞机场控制源序号无效，无法执行蛙跳任务。DockLeafNode: {}", dockLeafNodeOpt.get());
+            return false;
+        }
         // Check if the RTK information exists
         Optional<Rtcm> dockRtcmOpt = deviceRedisService.getDeviceRtcm(dockSn).or(() -> osdDockOpt.map(OsdDock::getRtcmInfo));
         Optional<Rtcm> landRtcmOpt = deviceRedisService.getDeviceRtcm(landDockSn).or(() -> landDockOpt.map(OsdDock::getRtcmInfo));
@@ -674,15 +691,10 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
             return false;
         }
 
-        // 处理机场设备 index 值
-        handlerDockIndex(takeoffDockDevice, landingDockDevice);
-
-        CompletableFuture<Integer> completableFuture = getExecuteJobFuture(job, takeoffDockDevice, landingDockDevice,
-                osdDock, landDock, secretCodeOpt.get(), centerNodeOpt.get(), dockLeafNodeOpt.get(), landDockLeafNodeOpt.get(),
-                dockRtcmOpt.get(), landRtcmOpt.get());
-
         try {
-            Integer resultCode = completableFuture.get(30, TimeUnit.SECONDS);
+            Integer resultCode = executeMultiDockJob(job, takeoffDockDevice, landingDockDevice,
+                    osdDock, landDock, secretCodeOpt.get(), centerNodeOpt.get(), dockLeafNodeOpt.get(), landDockLeafNodeOpt.get(),
+                    dockRtcmOpt.get(), landRtcmOpt.get());
             if (resultCode != MqttReply.CODE_SUCCESS) {
                 log.error("Execute job ====> ErrorCode: {}", resultCode);
                 waylineJobService.updateJob(WaylineJobDTO.builder()
@@ -718,9 +730,11 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
         return true;
     }
 
-    private @NotNull CompletableFuture<Integer> getExecuteJobFuture(WaylineJobDTO job,
+    private Integer executeMultiDockJob(WaylineJobDTO job,
             DeviceDTO takeoffDockDTO, DeviceDTO landingDockDTO, OsdDock osdDock, OsdDock landDock, List<Integer> secretCodeList,
             CenterNode centerNode, LeafNode dockLeafNode, LeafNode landDockLeafNode, Rtcm dockRtcm, Rtcm landRtcm) {
+        Integer takeoffControlSourceIndex = dockLeafNode.getControlSourceIndex();
+        Integer landingControlSourceIndex = takeoffControlSourceIndex == 1 ? 2 : 1;
         FlighttaskExecuteRequest flighttaskExecuteRequest = new FlighttaskExecuteRequest()
                 .setFlightId(job.getJobId())
                 .setMultiDockTask(new FlightTaskMultiDockTask()
@@ -728,11 +742,12 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
                                 .setSecretCode(secretCodeList)
                                 .setCenterNode(centerNode)
                                 .setLeafNodes(List.of(
-                                        dockLeafNode.setControlSourceIndex(1),
-                                        landDockLeafNode.setControlSourceIndex(2))))
+                                        dockLeafNode.setControlSourceIndex(takeoffControlSourceIndex),
+                                        landDockLeafNode.setControlSourceIndex(landingControlSourceIndex))))
                         .setDockInfos(List.of(
                                 new FlightTaskDockInfo()
-                                        .setIndex(takeoffDockDTO.getDockIndex())
+                                        // index 为本次蛙跳任务内的唯一标识，不影响设备全局 dockIndex
+                                        .setIndex(1)
                                         .setDockType(DockTypeEnum.TAKEOFF)
                                         .setSn(takeoffDockDTO.getDeviceSn())
                                         .setLatitude(osdDock.getLatitude())
@@ -743,7 +758,7 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
                                         .setRtcmInfo(dockRtcm)
                                         .setAlternateLandPoint(osdDock.getAlternateLandPoint()),
                                 new FlightTaskDockInfo()
-                                        .setIndex(landingDockDTO.getDockIndex())
+                                        .setIndex(2)
                                         .setDockType(DockTypeEnum.LANDING)
                                         .setSn(landingDockDTO.getDeviceSn())
                                         .setLatitude(landDock.getLatitude())
@@ -761,42 +776,28 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
         } catch (JsonProcessingException e) {
         }
 
-        CompletableFuture<TopicServicesResponse<ServicesReplyData>> takeDockReplyFuture = CompletableFuture.supplyAsync(() ->
-                abstractWaylineService.flighttaskExecute(SDKManager.getDeviceSDK(job.getDockSn()), flighttaskExecuteRequest));
-        CompletableFuture<TopicServicesResponse<ServicesReplyData>> landDockReplyFuture = CompletableFuture.supplyAsync(() ->
-                abstractWaylineService.flighttaskExecute(SDKManager.getDeviceSDK(job.getDockSn()), flighttaskExecuteRequest));
-        return takeDockReplyFuture.thenCombineAsync(landDockReplyFuture,
-                (takeDockReply, landDockReply) -> {
-                    if (takeDockReply.getData().getResult().isSuccess() && landDockReply.getData().getResult().isSuccess()) {
-                        return 0;
-                    }
-                    if (!takeDockReply.getData().getResult().isSuccess()) {
-                        log.error("Execute takeoff dock task ====> Error code: {}", takeDockReply.getData().getResult());
-                        return takeDockReply.getData().getResult().getCode();
-                    }
-                    if (!landDockReply.getData().getResult().isSuccess()) {
-                        log.error("Execute landing dock task ====> Error code: {}", landDockReply.getData().getResult());
-                        return landDockReply.getData().getResult().getCode();
-                    }
-                    return 0;
-                });
-    }
+        // 先给起飞机场下发执行指令，成功后再给降落机场下发
+        TopicServicesResponse<ServicesReplyData> takeDockReply = abstractWaylineService.flighttaskExecute(
+                SDKManager.getDeviceSDK(job.getDockSn()), flighttaskExecuteRequest);
+        if (!takeDockReply.getData().getResult().isSuccess()) {
+            log.error("Execute takeoff dock task ====> Error code: {}", takeDockReply.getData().getResult());
+            return takeDockReply.getData().getResult().getCode();
+        }
 
-    private void handlerDockIndex(DeviceDTO takeoffDockDevice, DeviceDTO landingDockDevice) {
-        Integer dockIndex = takeoffDockDevice.getDockIndex();
-        if (Objects.isNull(dockIndex)) {
-            dockIndex = deviceService.getWorkspaceDockMaxIndex(takeoffDockDevice.getWorkspaceId());
-            deviceService.updateDevice(DeviceDTO.builder().deviceSn(takeoffDockDevice.getDeviceSn()).dockIndex(dockIndex).build());
-            takeoffDockDevice.setDockIndex(dockIndex);
-            deviceRedisService.setDeviceOnline(takeoffDockDevice);
+        TopicServicesResponse<ServicesReplyData> landDockReply;
+        try {
+            landDockReply = abstractWaylineService.flighttaskExecute(
+                    SDKManager.getDeviceSDK(job.getLandingDockSn()), flighttaskExecuteRequest);
+        } catch (Exception e) {
+            undoFlightTask(job.getDockSn(), job.getJobId());
+            throw e;
         }
-        Integer landDockIndex = landingDockDevice.getDockIndex();
-        if (Objects.isNull(landDockIndex) || dockIndex.equals(landDockIndex)) {
-            landDockIndex = deviceService.getWorkspaceDockMaxIndex(landingDockDevice.getWorkspaceId());
-            deviceService.updateDevice(DeviceDTO.builder().deviceSn(landingDockDevice.getDeviceSn()).dockIndex(landDockIndex).build());
-            landingDockDevice.setDockIndex(landDockIndex);
-            deviceRedisService.setDeviceOnline(landingDockDevice);
+        if (!landDockReply.getData().getResult().isSuccess()) {
+            log.error("Execute landing dock task ====> Error code: {}", landDockReply.getData().getResult());
+            undoFlightTask(job.getDockSn(), job.getJobId());
+            return landDockReply.getData().getResult().getCode();
         }
+        return MqttReply.CODE_SUCCESS;
     }
 
     /**
@@ -874,16 +875,31 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
 
     @Override
     public void publishCancelTask(String workspaceId, String dockSn, List<String> jobIds) {
-        boolean isOnline = deviceRedisService.checkDeviceOnline(dockSn);
-        if (!isOnline) {
-            throw new RuntimeException("机场已离线，请稍候重试！");
+        // 蛙跳任务需要同时向起飞机场和降落机场下发撤销指令
+        Map<String, List<String>> dockJobs = new LinkedHashMap<>();
+        dockJobs.put(dockSn, new ArrayList<>(jobIds));
+        List<WaylineJobDTO> jobs = waylineJobService.getJobsByConditions(workspaceId, jobIds, null);
+        for (WaylineJobDTO job : jobs) {
+            String landingDockSn = job.getLandingDockSn();
+            if (StringUtils.hasText(landingDockSn) && !landingDockSn.equals(dockSn)) {
+                dockJobs.computeIfAbsent(landingDockSn, k -> new ArrayList<>()).add(job.getJobId());
+            }
         }
 
-        TopicServicesResponse<ServicesReplyData> serviceReply = abstractWaylineService.flighttaskUndo(SDKManager.getDeviceSDK(dockSn),
-                new FlighttaskUndoRequest().setFlightIds(jobIds));
-        if (!serviceReply.getData().getResult().isSuccess()) {
-            log.error("Cancel job ====> Error: {}", serviceReply.getData().getResult());
-            throw new RuntimeException("取消飞行计划失败，机场SN: " + dockSn);
+        for (String targetDockSn : dockJobs.keySet()) {
+            boolean isOnline = deviceRedisService.checkDeviceOnline(targetDockSn);
+            if (!isOnline) {
+                throw new RuntimeException("机场已离线，请稍候重试！");
+            }
+        }
+
+        for (Map.Entry<String, List<String>> entry : dockJobs.entrySet()) {
+            TopicServicesResponse<ServicesReplyData> serviceReply = abstractWaylineService.flighttaskUndo(
+                    SDKManager.getDeviceSDK(entry.getKey()), new FlighttaskUndoRequest().setFlightIds(entry.getValue()));
+            if (!serviceReply.getData().getResult().isSuccess()) {
+                log.error("Cancel job ====> Error: {}", serviceReply.getData().getResult());
+                throw new RuntimeException("取消飞行计划失败，机场SN: " + entry.getKey());
+            }
         }
 
         for (String jobId : jobIds) {
@@ -1053,10 +1069,24 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
         waylineRedisService.setRunningWaylineJob(response.getGateway(), eventsReceiver);
 
         if (statusEnum.isEnd()) {
+            Optional<WaylineJobDTO> jobOpt = waylineJobService.getJobByJobId(null, response.getBid());
+            // 蛙跳任务任一机场首次上报终态后，另一机场的后续终态上报不再重复处理，避免覆盖首次终态
+            boolean multiDockTaskEnded = jobOpt.isPresent()
+                    && StringUtils.hasText(jobOpt.get().getLandingDockSn())
+                    && Objects.nonNull(jobOpt.get().getStatus())
+                    && Boolean.TRUE.equals(WaylineJobStatusEnum.find(jobOpt.get().getStatus()).getEnd());
+            if (multiDockTaskEnded) {
+                log.info("蛙跳任务终态已处理，忽略后续终态上报. Gateway: {}, JobId: {}, JobStatus: {}",
+                        response.getGateway(), response.getBid(), jobOpt.get().getStatus());
+                waylineRedisService.delRunningWaylineJob(response.getGateway());
+                webSocketMessageService.sendBatch(deviceOpt.get().getWorkspaceId(), UserTypeEnum.WEB.getVal(),
+                        BizCodeEnum.FLIGHT_TASK_PROGRESS.getCode(), eventsReceiver);
+                flightTaskClient.flightTaskProgress(response.getBid(), output);
+                return new TopicEventsResponse<>();
+            }
             log.info("Task complete. Output: {}", output);
 
             // 通知另一个机场任务终止
-            Optional<WaylineJobDTO> jobOpt = waylineJobService.getJobByJobId(null, response.getBid());
             if (jobOpt.isPresent() && StringUtils.hasText(jobOpt.get().getLandingDockSn())) {
                 String targetDockSn = jobOpt.get().getDockSn().equals(response.getGateway())
                         ? jobOpt.get().getLandingDockSn()
