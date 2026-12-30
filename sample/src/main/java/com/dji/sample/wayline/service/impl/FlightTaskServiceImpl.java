@@ -679,7 +679,7 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
         // 起飞机场的控制源序号来源于机场设备属性上报，降落机场需要与起飞机场相反
         Integer takeoffControlSourceIndex = dockLeafNodeOpt.get().getControlSourceIndex();
         if (Objects.isNull(takeoffControlSourceIndex)
-                || (takeoffControlSourceIndex != 1 && takeoffControlSourceIndex != 2)) {
+                /* || (takeoffControlSourceIndex != 1 && takeoffControlSourceIndex != 2) */) {
             log.error("起飞机场控制源序号无效，无法执行蛙跳任务。DockLeafNode: {}", dockLeafNodeOpt.get());
             return false;
         }

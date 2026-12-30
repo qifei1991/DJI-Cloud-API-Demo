@@ -860,7 +860,7 @@ public class DeviceServiceImpl implements IDeviceService {
                         .orElse(Collections.emptyList()))
                 .stream()
                 .filter(x -> dockSn.equals(x.getSn()))
-                // .filter(x -> Boolean.TRUE.equals(x.getValid()))
+                .filter(x -> Boolean.TRUE.equals(x.getValid()))
                 .findFirst();
     }
 
