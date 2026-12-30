@@ -524,7 +524,7 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
             flightTask.setBreakPoint(waylineJob.getBreakPoint());
         }
 
-        log.info("给起飞机场和降落机场下发蛙跳任务准备命令, FlighttaskPrepareRequest: {}", flightTask);
+        log.info("下发蛙跳任务准备命令: {}", flightTask);
 
         // 先给起飞机场下发准备指令，成功后再给降落机场下发
         boolean takeoffPrepared = false;
@@ -772,7 +772,7 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
                                         .setAlternateLandPoint(landDock.getAlternateLandPoint())
                         )));
 
-        log.info("给起飞机场和降落机场下发蛙跳任务执行命令 ===> JobId: {}", job.getJobId());
+        log.info("下发蛙跳任务执行命令 ===> JobId: {}", job.getJobId());
         try {
             log.info("发蛙跳任务执行命令参数: {}", Common.getObjectMapper().writeValueAsString(flighttaskExecuteRequest));
         } catch (JsonProcessingException e) {

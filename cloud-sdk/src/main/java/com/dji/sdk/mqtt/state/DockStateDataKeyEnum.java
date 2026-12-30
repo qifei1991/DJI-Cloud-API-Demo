@@ -95,6 +95,8 @@ public enum DockStateDataKeyEnum {
     WIRELESS_LINK_TOPO_ALL(Set.of("wireless_link_topo_all"), WirelessLinkTopoAll.class),
 
     UOM_REAL_NAME_TAG(Set.of("uom_real_name_tag"), UomRealNameTag.class),
+
+    IS_PAIRING(Set.of("is_pairing"), IsPairing.class),
     ;
 
     private final Set<String> keys;
