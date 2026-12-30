@@ -14,8 +14,8 @@
     <name>cloud-api-sample</name>
 
     <properties>
-        <revision>1.10.43.dev.8</revision>
-        <cloud-sdk.revision>1.0.24</cloud-sdk.revision>
+        <revision>1.10.43.dev.9</revision>
+        <cloud-sdk.revision>1.0.25</cloud-sdk.revision>
 
         <java.version>11</java.version>
         <maven.compiler.source>11</maven.compiler.source>
