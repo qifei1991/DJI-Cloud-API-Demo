@@ -737,6 +737,7 @@ public class FlightTaskServiceImpl extends AbstractWaylineService implements IFl
             DeviceDTO takeoffDockDTO, DeviceDTO landingDockDTO, OsdDock osdDock, OsdDock landDock, List<Integer> secretCodeList,
             CenterNode centerNode, LeafNode dockLeafNode, LeafNode landDockLeafNode, Rtcm dockRtcm, Rtcm landRtcm) {
         Integer takeoffControlSourceIndex = dockLeafNode.getControlSourceIndex();
+        // 起飞机场控制源为 0 或 2 时，降落机场取 1；起飞机场为 1 时，降落机场取 2
         Integer landingControlSourceIndex = takeoffControlSourceIndex == 1 ? 2 : 1;
         FlighttaskExecuteRequest flighttaskExecuteRequest = new FlighttaskExecuteRequest()
                 .setFlightId(job.getJobId())
